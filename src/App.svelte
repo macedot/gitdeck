@@ -1,125 +1,230 @@
 <script>
-  import { fetchUserRepos } from "./lib/github.js";
+  import { fetchUserRepos, fetchRepoDetail, fetchLatestRelease, fetchReadme } from "./lib/github.js";
   import RepoCard from "./lib/RepoCard.svelte";
+  import RepoDetail from "./lib/RepoDetail.svelte";
 
-  let username = $state("macedot");
-  let inputValue = $state("macedot");
-  let repos = $state([]);
-  let loading = $state(true);
-  let error = $state(null);
-  let rate = $state({ remaining: 0, limit: 0, reset: 0 });
+  let columns = $state([]);
+  let nextId = $state(1);
+  let editingId = $state(null);
+  let editValue = $state("");
 
-  async function loadRepos(user) {
-    loading = true;
-    error = null;
+  // Start with empty — "New Tab" button will be shown
+  // No auto-load. User must click "New Tab" first.
+
+  function parseLabel(label) {
+    const trimmed = label.trim();
+    const slash = trimmed.indexOf("/");
+    if (slash === -1) return { type: "user", user: trimmed, repo: null };
+    return {
+      type: "repo",
+      user: trimmed.substring(0, slash).trim(),
+      repo: trimmed.substring(slash + 1).trim(),
+    };
+  }
+
+  function addColumn() {
+    const id = nextId++;
+    columns = [...columns, { id, label: "", type: null, data: null, loading: false, error: null, release: null, readme: null }];
+    editingId = id;
+    editValue = "";
+  }
+
+  // Auto-save column labels to localStorage
+  $effect(() => {
+    const labels = columns
+      .filter(c => c.label && c.label.trim())
+      .map(c => c.label);
+    if (labels.length > 0) {
+      localStorage.setItem("gitdeck-columns", JSON.stringify(labels));
+    } else {
+      localStorage.removeItem("gitdeck-columns");
+    }
+  });
+
+  function removeColumn(id) {
+    columns = columns.filter(c => c.id !== id);
+    if (editingId === id) editingId = null;
+  }
+
+  function startEdit(id, currentLabel) {
+    editingId = id;
+    editValue = currentLabel;
+  }
+
+  function cancelEdit() {
+    const col = columns.find(c => c.id === editingId);
+    // If column was just created (empty label, never loaded), remove it
+    if (col && !col.label && !col.data && !col.loading) {
+      removeColumn(editingId);
+    }
+    editingId = null;
+    editValue = "";
+  }
+
+  async function confirmEdit(id) {
+    const col = columns.find(c => c.id === id);
+    if (!col) return;
+
+    const label = editValue.trim();
+    editingId = null;
+
+    if (!label) {
+      // Empty label on a new column — remove it
+      if (!col.label && !col.data) {
+        removeColumn(id);
+      }
+      return;
+    }
+
+    col.label = label;
+    const parsed = parseLabel(label);
+    col.type = parsed.type;
+    col.data = null;
+    col.release = null;
+    col.readme = null;
+
+    await loadColumn(id);
+  }
+
+  async function loadColumn(id) {
+    const col = columns.find(c => c.id === id);
+    if (!col) return;
+    const parsed = parseLabel(col.label);
+    col.loading = true;
+    col.error = null;
     try {
-      const data = await fetchUserRepos(user);
-      repos = data.repos;
-      rate = data.rate;
+      if (parsed.type === "user") {
+        const result = await fetchUserRepos(parsed.user);
+        col.data = result.repos;
+      } else {
+        const result = await fetchRepoDetail(parsed.user, parsed.repo);
+        col.data = result.repo;
+        try {
+          const [release, readme] = await Promise.all([
+            fetchLatestRelease(parsed.user, parsed.repo),
+            fetchReadme(parsed.user, parsed.repo),
+          ]);
+          col.release = release;
+          col.readme = readme;
+        } catch (e) {
+          console.error(`[gitdeck] Failed to fetch release/readme:`, e.message);
+        }
+      }
     } catch (e) {
-      error = e.message;
-      repos = [];
+      console.error(`[gitdeck] Failed to load "${col.label}":`, e.message);
+      col.error = e.message;
     } finally {
-      loading = false;
+      col.loading = false;
     }
   }
 
-  function handleSubmit(e) {
-    e.preventDefault();
-    const trimmed = inputValue.trim();
-    if (!trimmed) return;
-    username = trimmed;
-    loadRepos(trimmed);
+  function handleTitleClick(id, label) {
+    startEdit(id, label);
   }
 
-  let fillPercent = $derived(
-    rate.limit > 0 ? ((rate.limit - rate.remaining) / rate.limit) * 100 : 0,
-  );
+  function handleKeydown(e, id) {
+    if (e.key === "Enter") {
+      confirmEdit(id);
+    } else if (e.key === "Escape") {
+      cancelEdit();
+    }
+  }
 
-  let barColor = $derived(
-    fillPercent > 80 ? "var(--accent-red)"
-    : fillPercent > 50 ? "var(--accent-orange)"
-    : "var(--accent-green)",
-  );
+  // Restore columns from localStorage on mount
+  function restoreColumns() {
+    try {
+      const saved = localStorage.getItem("gitdeck-columns");
+      if (saved) {
+        const labels = JSON.parse(saved);
+        if (Array.isArray(labels) && labels.length > 0) {
+          labels.forEach(label => {
+            const id = nextId++;
+            const parsed = parseLabel(label);
+            columns = [...columns, { id, label, type: parsed.type, data: null, loading: true, error: null, release: null, readme: null }];
+            // Fire and forget the fetch
+            loadColumn(id);
+          });
+        }
+      }
+    } catch (e) {
+      console.error("[gitdeck] Failed to restore columns:", e.message);
+    }
+  }
 
-  // initial load
-  loadRepos(username);
+  // Call restore on init
+  restoreColumns();
 </script>
 
-<!-- Header -->
-<header class="header">
-  <div class="container header-inner">
-    <a href="/" class="logo">
-      <svg viewBox="0 0 16 16" width="20" height="20" aria-hidden="true">
-        <path fill="currentColor" d="M8 0a8 8 0 00-2.53 15.59c.4.07.55-.17.55-.38l-.01-1.49c-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.64 7.64 0 014 0c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48l-.01 2.2c0 .21.15.46.55.38A8.01 8.01 0 008 0z"/>
-      </svg>
-      GitDeck
-      <span>/ {username}</span>
-    </a>
-
-    <form onsubmit={handleSubmit} class="search-form">
-      <svg class="search-icon" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
-        <path fill="currentColor" d="M10.68 11.74a6 6 0 01-7.922-8.982 6 6 0 018.982 7.922l3.04 3.04a.749.749 0 01-.326 1.275.749.749 0 01-.734-.215ZM11.5 7a4.499 4.499 0 10-8.997 0A4.499 4.499 0 0011.5 7Z"/>
-      </svg>
-      <input
-        class="search-input"
-        type="text"
-        bind:value={inputValue}
-        placeholder="GitHub username..."
-        aria-label="GitHub username"
-      />
-    </form>
-  </div>
-</header>
-
-<!-- Content -->
-<main class="main">
-  <div class="container">
-    {#if loading}
-      <div class="repo-grid">
-        {#each Array(6) as _}
-          <div class="skeleton skeleton-card"></div>
-        {/each}
+<div class="deck">
+  {#if columns.length > 0}
+    <button class="add-column-btn" onclick={addColumn} aria-label="Add column">
+      <svg viewBox="0 0 16 16" width="16" height="16"><path fill="currentColor" d="M7.75 2a.75.75 0 01.75.75V7h4.25a.75.75 0 110 1.5H8.5v4.25a.75.75 0 11-1.5 0V8.5H2.75a.75.75 0 010-1.5H7V2.75A.75.75 0 017.75 2z"/></svg>
+    </button>
+  {/if}
+  {#each columns as col (col.id)}
+    <div class="column">
+      <!-- Column Header -->
+      <div class="column-header">
+        {#if editingId === col.id}
+          <input
+            class="column-title-input"
+            type="text"
+            bind:value={editValue}
+            onkeydown={(e) => handleKeydown(e, col.id)}
+            onblur={cancelEdit}
+            placeholder="user or user/repo..."
+            autofocus
+          />
+        {:else}
+          <button class="column-title" onclick={() => handleTitleClick(col.id, col.label)}>
+            {#if col.loading}
+              <span class="col-spinner"></span>
+            {:else}
+              {col.label || "New Tab"}
+            {/if}
+          </button>
+        {/if}
+        <button class="column-close" onclick={() => removeColumn(col.id)} aria-label="Close column">
+          <svg viewBox="0 0 16 16" width="14" height="14"><path fill="currentColor" d="M3.72 3.72a.75.75 0 011.06 0L8 6.94l3.22-3.22a.749.749 0 01.926-.073l.134.073a.75.75 0 010 1.06L9.06 8l3.22 3.22a.749.749 0 01-.926 1.134l-.134-.073L8 9.06l-3.22 3.22a.749.749 0 01-1.134-.926l.073-.134L6.94 8 3.72 4.78a.75.75 0 010-1.06z"/></svg>
+        </button>
       </div>
 
-    {:else if error}
-      <div class="repo-grid">
-        <div class="state-message">
-          <svg viewBox="0 0 16 16" width="48" height="48" aria-hidden="true">
-            <path fill="currentColor" d="M6.457 1.047c.659-1.234 2.427-1.234 3.086 0l6.082 11.378A1.75 1.75 0 0114.082 15H1.918a1.75 1.75 0 01-1.543-2.575ZM8 5a.75.75 0 00-.75.75v2.5a.75.75 0 001.5 0v-2.5A.75.75 0 008 5Zm1 6a1 1 0 11-2 0 1 1 0 012 0Z"/>
-          </svg>
-          <h3>Something went wrong</h3>
-          <p>{error}</p>
-        </div>
-      </div>
+      <!-- Column Body -->
+      <div class="column-body">
+        {#if col.loading}
+          <!-- Loading skeleton inside column -->
+          {#if !col.type || col.type === "user"}
+            {#each Array(4) as _}
+              <div class="skeleton skeleton-card"></div>
+            {/each}
+          {:else}
+            <div class="skeleton" style="height: 200px; border-radius: var(--radius);"></div>
+          {/if}
 
-    {:else if repos.length === 0}
-      <div class="repo-grid">
-        <div class="state-message">
-          <svg viewBox="0 0 16 16" width="48" height="48" aria-hidden="true">
-            <path fill="currentColor" d="m8.878.392 5.25 3.045c.54.314.872.89.872 1.514v7.098a1.75 1.75 0 01-.872 1.514l-5.25 3.045a1.75 1.75 0 01-1.756 0l-5.25-3.045a1.75 1.75 0 01-.872-1.514V4.951c0-.624.332-1.201.872-1.514L7.122.392a1.75 1.75 0 011.756 0ZM7.875 1.69l-5.063 2.94L8 7.399l5.188-2.77-5.063-2.94a.248.248 0 00-.25 0ZM2.5 5.799v5.937c0 .089.047.171.125.216l5.063 2.938a.252.252 0 00.25 0l5.063-2.938a.252.252 0 00.124-.216V5.799L8.75 8.617v5.633a.75.75 0 01-1.5 0V8.617Z"/>
-          </svg>
-          <h3>No repositories found</h3>
-          <p>{username} hasn't created any public repositories yet.</p>
-        </div>
-      </div>
-
-    {:else}
-      <div class="repo-grid">
-        {#each repos as repo (repo.id)}
-          <RepoCard {repo} />
-        {/each}
-      </div>
-
-      {#if rate.limit > 0}
-        <div class="ratelimit">
-          <span>API</span>
-          <div class="ratelimit-bar">
-            <div class="ratelimit-fill" style="width: {fillPercent}%; background-color: {barColor}"></div>
+        {:else if col.type === "user" && col.data}
+          <div class="column-repo-list">
+            {#each col.data as repo (repo.id)}
+              <RepoCard {repo} />
+            {/each}
           </div>
-          <span>{rate.remaining}/{rate.limit}</span>
-        </div>
-      {/if}
-    {/if}
-  </div>
-</main>
+
+        {:else if col.type === "repo" && col.data}
+          <div class="column-detail">
+            <RepoDetail repo={col.data} release={col.release} readme={col.readme} />
+          </div>
+
+        {:else if !col.label}
+          <!-- New empty column — nothing shown, just waiting for input -->
+        {/if}
+      </div>
+    </div>
+  {/each}
+
+  <!-- New Tab button — only when no columns -->
+  {#if columns.length === 0}
+    <button class="new-tab-btn" onclick={addColumn}>
+      <svg viewBox="0 0 16 16" width="20" height="20"><path fill="currentColor" d="M7.75 2a.75.75 0 01.75.75V7h4.25a.75.75 0 010 1.5H8.5v4.25a.75.75 0 01-1.5 0V8.5H2.75a.75.75 0 010-1.5H7V2.75A.75.75 0 017.75 2z"/></svg>
+      New Tab
+    </button>
+  {/if}
+</div>
