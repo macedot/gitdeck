@@ -1,0 +1,20 @@
+# DENY ALL
+*
+
+# Build Context Files
+!package.json
+!package-lock.json
+!vite.config.js
+!svelte.config.js
+!index.html
+!nginx.conf
+!Dockerfile
+!.dockerignore
+
+# Source Code
+!src/
+!src/**/*
+
+# Static Assets
+!public/
+!public/**/*

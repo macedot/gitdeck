@@ -1,0 +1,23 @@
+# DENY ALL
+*
+
+# Config Files
+!package.json
+!package-lock.json
+!vite.config.js
+!svelte.config.js
+!index.html
+!.gitignore
+!.dockerignore
+!Dockerfile
+!docker-compose.yml
+!nginx.conf
+!LICENSE
+
+# Source Code
+!src/
+!src/**/*
+
+# Static Assets
+!public/
+!public/**/*
