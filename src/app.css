@@ -550,7 +550,7 @@ a:hover {
 }
 
 
-/* ── Add Column Button (left side, header-sized) ──────── */
+/* ── Add Column Button (right side, header-sized) ─────── */
 
 .add-column-btn {
   display: flex;
@@ -560,7 +560,7 @@ a:hover {
   min-width: 44px;
   height: 100%;
   border: none;
-  border-right: 1px solid var(--border);
+  border-left: 1px solid var(--border);
   background: var(--surface);
   color: var(--text-secondary);
   cursor: pointer;
@@ -614,21 +614,133 @@ a:hover {
   margin-left: auto;
 }
 
-/* ── README ─────────────────────────────────────────────── */
+/* ── README (rendered markdown) ─────────────────────────── */
 
 .readme-content {
-  font-size: 0.75rem;
-  line-height: 1.6;
+  font-size: 0.8125rem;
+  line-height: 1.7;
   color: var(--text-secondary);
   background: var(--bg);
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  padding: 0.75rem;
-  max-height: 500px;
+  padding: 1rem;
+  max-height: 600px;
   overflow-y: auto;
-  white-space: pre-wrap;
   word-wrap: break-word;
+}
+
+.readme-content h1,
+.readme-content h2,
+.readme-content h3,
+.readme-content h4 {
+  color: var(--text-primary);
+  margin: 1.5em 0 0.5em;
+  line-height: 1.3;
+}
+
+.readme-content h1:first-child,
+.readme-content h2:first-child,
+.readme-content h3:first-child {
+  margin-top: 0;
+}
+
+.readme-content h1 { font-size: 1.375rem; border-bottom: 1px solid var(--border); padding-bottom: 0.3em; }
+.readme-content h2 { font-size: 1.15rem; border-bottom: 1px solid var(--border); padding-bottom: 0.25em; }
+.readme-content h3 { font-size: 1rem; }
+.readme-content h4 { font-size: 0.875rem; }
+
+.readme-content p {
+  margin: 0.75em 0;
+}
+
+.readme-content a {
+  color: var(--accent);
+}
+
+.readme-content strong {
+  color: var(--text-primary);
+}
+
+.readme-content code {
   font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+  font-size: 0.8em;
+  background: var(--surface);
+  padding: 0.15em 0.4em;
+  border-radius: 3px;
+  color: var(--text-primary);
+}
+
+.readme-content pre {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 0.875rem;
+  overflow-x: auto;
+  margin: 0.75em 0;
+}
+
+.readme-content pre code {
+  background: none;
+  padding: 0;
+  font-size: 0.75rem;
+  line-height: 1.5;
+}
+
+.readme-content ul,
+.readme-content ol {
+  padding-left: 1.5em;
+  margin: 0.5em 0;
+}
+
+.readme-content li {
+  margin: 0.25em 0;
+}
+
+.readme-content blockquote {
+  border-left: 3px solid var(--accent);
+  margin: 0.75em 0;
+  padding: 0.25em 0.75em;
+  color: var(--text-muted);
+}
+
+.readme-content table {
+  border-collapse: collapse;
+  width: 100%;
+  margin: 0.75em 0;
+  font-size: 0.75rem;
+}
+
+.readme-content th,
+.readme-content td {
+  border: 1px solid var(--border);
+  padding: 0.4em 0.75em;
+  text-align: left;
+}
+
+.readme-content th {
+  background: var(--surface);
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.readme-content img {
+  max-width: 100%;
+  border-radius: 4px;
+}
+
+.readme-content hr {
+  border: none;
+  border-top: 1px solid var(--border);
+  margin: 1.5em 0;
+}
+
+.readme-content details {
+  margin: 0.75em 0;
+}
+
+.readme-content summary {
+  cursor: pointer;
+  color: var(--accent);
 }
 
 /* Responsive */

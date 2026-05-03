@@ -153,14 +153,50 @@
 
   // Call restore on init
   restoreColumns();
+
+  // Background refresh — silently update columns every 60 seconds
+  $effect(() => {
+    const interval = setInterval(() => {
+      for (const col of columns) {
+        if (col.label && col.label.trim() && !col.loading) {
+          refreshColumn(col.id);
+        }
+      }
+    }, 60_000);
+
+    return () => clearInterval(interval);
+  });
+
+  async function refreshColumn(id) {
+    const col = columns.find(c => c.id === id);
+    if (!col || !col.label || col.loading) return;
+
+    const parsed = parseLabel(col.label);
+    try {
+      if (parsed.type === "user") {
+        const result = await fetchUserRepos(parsed.user);
+        col.data = result.repos;
+      } else {
+        const result = await fetchRepoDetail(parsed.user, parsed.repo);
+        col.data = result.repo;
+        try {
+          const [release, readme] = await Promise.all([
+            fetchLatestRelease(parsed.user, parsed.repo),
+            fetchReadme(parsed.user, parsed.repo),
+          ]);
+          col.release = release;
+          col.readme = readme;
+        } catch (_) {
+          // silently ignore release/readme refresh failures
+        }
+      }
+    } catch (e) {
+      console.error(`[gitdeck] Background refresh failed for "${col.label}":`, e.message);
+    }
+  }
 </script>
 
 <div class="deck">
-  {#if columns.length > 0}
-    <button class="add-column-btn" onclick={addColumn} aria-label="Add column">
-      <svg viewBox="0 0 16 16" width="16" height="16"><path fill="currentColor" d="M7.75 2a.75.75 0 01.75.75V7h4.25a.75.75 0 110 1.5H8.5v4.25a.75.75 0 11-1.5 0V8.5H2.75a.75.75 0 010-1.5H7V2.75A.75.75 0 017.75 2z"/></svg>
-    </button>
-  {/if}
   {#each columns as col (col.id)}
     <div class="column">
       <!-- Column Header -->
@@ -219,6 +255,12 @@
       </div>
     </div>
   {/each}
+
+  {#if columns.length > 0}
+    <button class="add-column-btn" onclick={addColumn} aria-label="Add column">
+      <svg viewBox="0 0 16 16" width="16" height="16"><path fill="currentColor" d="M7.75 2a.75.75 0 01.75.75V7h4.25a.75.75 0 110 1.5H8.5v4.25a.75.75 0 11-1.5 0V8.5H2.75a.75.75 0 010-1.5H7V2.75A.75.75 0 017.75 2z"/></svg>
+    </button>
+  {/if}
 
   <!-- New Tab button — only when no columns -->
   {#if columns.length === 0}

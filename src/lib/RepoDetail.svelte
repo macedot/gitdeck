@@ -1,5 +1,14 @@
 <script>
+  import { marked } from "marked";
+
   let { repo, release = null, readme = null } = $props();
+
+  marked.setOptions({
+    breaks: true,
+    gfm: true,
+  });
+
+  let readmeHtml = $derived(readme ? marked.parse(readme) : null);
 
   const LANGUAGE_COLORS = {
     JavaScript:  "#f1e05a",
@@ -151,7 +160,9 @@
   {#if readme}
     <div class="detail-section">
       <h3>README</h3>
-      <pre class="readme-content">{readme}</pre>
+      <div class="readme-content">
+        {@html readmeHtml}
+      </div>
     </div>
   {/if}
 </div>
